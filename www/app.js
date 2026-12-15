@@ -3271,6 +3271,8 @@ function mostraSessioneSveglia() {
 
 // NUOVO: apre l'app Orologio di Android con la sveglia già impostata all'ora scelta.
 // Quella di sistema suona anche con lo schermo bloccato e l'app chiusa; questa dell'app no.
+// Attenzione: il link "intent:" lo capisce Chrome, ma molte app APK (che mostrano il sito dentro
+// una "WebView") lo ignorano. Per questo, se l'Orologio non si apre, avvisiamo l'utente.
 function impostaSvegliaTelefono() {
     if (!/Android/i.test(navigator.userAgent)) {
         mostraToast("Disponibile solo su Android: sull'iPhone usa l'app Orologio", true);
@@ -3278,13 +3280,29 @@ function impostaSvegliaTelefono() {
     }
     const minuti = oraInMinuti(sveglia.ora);   // es. "07:30" -> 450
     // "Intent" = richiesta ad Android di aprire l'Orologio con ora, minuti e nome della sveglia
-    window.location.href = "intent:#Intent;action=android.intent.action.SET_ALARM;" +
+    const link = "intent:#Intent;action=android.intent.action.SET_ALARM;" +
         "i.android.intent.extra.alarm.HOUR=" + Math.floor(minuti / 60) + ";" +
         "i.android.intent.extra.alarm.MINUTES=" + (minuti % 60) + ";" +
         "S.android.intent.extra.alarm.MESSAGE=NutriTrack;end";
+
+    // Se l'Orologio si apre, la nostra pagina passa in secondo piano ("hidden")
+    let aperto = false;
+    const controlla = function () {
+        if (document.visibilityState === "hidden") aperto = true;
+    };
+    document.addEventListener("visibilitychange", controlla);
+
+    window.location.href = link;
+
+    // Dopo 1,5 secondi: se la pagina è ancora davanti, l'Orologio non si è aperto
+    setTimeout(function () {
+        document.removeEventListener("visibilitychange", controlla);
+        if (!aperto) {
+            mostraToast("Non riesco ad aprire l'Orologio da qui: imposta la sveglia a mano alle " + sveglia.ora, true);
+        }
+    }, 1500);
 }
 
-// Salva le impostazioni della sveglia e, se serve, sposta l'orario della sessione in corso.
 function salvaSveglia() {
     sveglia.letto = getEl("svLetto").value || sveglia.letto;
     sveglia.ora = getEl("svOra").value || sveglia.ora;
