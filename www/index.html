@@ -2,11 +2,14 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#f3f5f7">
     <link rel="icon" type="image/png" href="img/logo-icona-foresta.png">
     <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
     <title>NutriTrack</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,6 +19,7 @@
         <span>Caricamento…</span>
     </div>
 
+    <!-- App vera e propria: resta nascosta finché non si fa il login (la mostra app.js) -->
     <div class="app" style="display:none">
         <!-- BARRA SUPERIORE CON MENU A TENDINA UTENTE -->
         <header class="topbar">
@@ -24,6 +28,7 @@
                 <span class="logo-nome">Nutri<em>Track</em></span>
             </span>
             <div class="topbar-dx">
+                <!-- Pillola della streak: toccandola si apre cosa manca per completare le missioni di oggi -->
                 <button type="button" class="streak-chip spenta" id="streakFiamma" onclick="apriStreak()" aria-label="Streak giornaliera: tocca per vedere cosa ti manca oggi">
                     <span class="fiamma" id="fiammaIcona">🔥</span>
                     <strong id="streakNum">0</strong>
@@ -45,6 +50,7 @@
                                 <span>🎨 Tema</span>
                                 <small id="nomeTema">Foresta</small>
                             </div>
+                            <!-- I pallini dei temi li crea app.js (lista TEMI) -->
                             <div class="temi" id="selettoreTemi"></div>
                         </div>
                         <button type="button" class="esci" onclick="logout()">🚪 Esci</button>
@@ -61,18 +67,20 @@
                 <h1 id="saluto">Ciao! 👋</h1>
                 <p class="sottotitolo">Ecco il tuo riepilogo</p>
 
-                <div class="card principale" onclick="mostraPagina('dettaglio-kcal')" style="cursor:pointer">
+                <div class="card principale" onclick="mostraPagina('dettaglio-kcal')" role="button" tabindex="0">
                     <div>
                         <p>Kcal di oggi</p>
                         <h2 id="kcalOggi">0 kcal</h2>
-                        <p id="obiettivoTesto" style="margin:6px 0 0;font-size:13px"></p>
+                        <p id="obiettivoTesto" class="hero-sub"></p>
                     </div>
 
+                    <!-- Anello di avanzamento: app.js imposta la percentuale -->
                     <div class="cerchio">
                         <span>0%</span>
                     </div>
                 </div>
 
+                <!-- Scheda punti: punti totali, livello, giorni della streak e missioni di oggi -->
                 <div class="card scheda-punti" id="schedaPunti">
                     <div class="punti-testa">
                         <div class="punti-box">
@@ -87,6 +95,7 @@
                     </div>
                     <div class="barra-livello"><div id="livelloBarra"></div></div>
 
+                    <!-- Qui app.js disegna i giorni della settimana con la streak -->
                     <div class="streak-giorni" id="streakGiorni"></div>
 
                     <button type="button" class="btn-missioni" onclick="apriMissioni()">
@@ -95,14 +104,15 @@
                     </button>
                 </div>
 
+                <!-- Due mini-card: toccandole si apre la pagina Peso o Sonno -->
                 <div class="mini-grid">
-                    <div class="mini-card" onclick="apriProgressi('peso')">
+                    <div class="mini-card" onclick="apriProgressi('peso')" role="button" tabindex="0">
                         <span class="mini-icona">⚖️</span>
                         <small>Peso</small>
                         <strong id="homePeso">—</strong>
                         <em id="homePesoSub"></em>
                     </div>
-                    <div class="mini-card" onclick="apriProgressi('sonno')">
+                    <div class="mini-card" onclick="apriProgressi('sonno')" role="button" tabindex="0">
                         <span class="mini-icona">😴</span>
                         <small>Sonno</small>
                         <strong id="homeSonno">—</strong>
@@ -110,14 +120,15 @@
                     </div>
                 </div>
 
-                <div class="cal-testa" style="margin-top:25px;margin-bottom:12px">
-                    <h3 id="titoloSettimana" style="margin:0">Settimana corrente</h3>
-                    <div style="display:flex;gap:8px;align-items:center">
-                        <button onclick="cambiaSettimana(-1)">‹</button>
-                        <button id="btnSettimanaAvanti" onclick="cambiaSettimana(1)">›</button>
+                <!-- Titolo della settimana con le frecce per cambiarla -->
+                <div class="cal-testa testa-settimana">
+                    <h3 id="titoloSettimana">Settimana corrente</h3>
+                    <div class="frecce">
+                        <button type="button" onclick="cambiaSettimana(-1)" aria-label="Settimana precedente">‹</button>
+                        <button type="button" id="btnSettimanaAvanti" onclick="cambiaSettimana(1)" aria-label="Settimana successiva">›</button>
                     </div>
                 </div>
-                <p class="sottotitolo" style="margin:-6px 0 12px;font-size:13px" id="sottotitoloSettimana">Tocca un giorno per aprire il calendario</p>
+                <p class="sottotitolo sottotitolo-sm" id="sottotitoloSettimana">Tocca un giorno per aprire il calendario</p>
 
                 <div class="grafico" id="graficoKcal">
                     <!-- Il grafico viene creato da JavaScript -->
@@ -132,13 +143,13 @@
 
             <!-- DETTAGLIO KCAL E MACRONUTRIENTI -->
             <section id="dettaglio-kcal" class="pagina">
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px">
-                    <button class="btn-indietro" onclick="mostraPagina('home')">‹ Indietro</button>
-                    <h1 style="margin:0;font-size:24px">Dettaglio Giornaliero</h1>
+                <div class="pagina-testa">
+                    <button type="button" class="btn-indietro" onclick="mostraPagina('home')">‹ Indietro</button>
+                    <h1>Dettaglio giornaliero</h1>
                 </div>
 
-                <div class="card form-card card-obiettivo" onclick="apriObiettivo()" style="cursor:pointer">
-                    <h3>Obiettivo Calorico</h3>
+                <div class="card form-card card-obiettivo" onclick="apriObiettivo()">
+                    <h3>Obiettivo calorico</h3>
                     <p class="obiettivo-kcal"><strong id="obiettivoKcalValore">0 kcal</strong> al giorno</p>
                     <p class="nota-obiettivo" id="obiettivoDettaglio"></p>
                     <p class="nota-obiettivo">L'hai scelto tu: tocca qui per cambiarlo quando vuoi.</p>
@@ -166,13 +177,14 @@
 
             <!-- CRONOLOGIA / DIARIO -->
             <section id="cronologia" class="pagina">
-                <h1>Diario Giornaliero</h1>
+                <h1>Diario giornaliero</h1>
                 <p class="sottotitolo" id="dataDiarioTesto">Oggi</p>
 
                 <div class="card form-card">
-                    <h3>Registra Pasto</h3>
+                    <h3>Registra pasto</h3>
+                    <!-- Form per registrare un pasto: tipo, alimento (con ricerca), quantità e stima delle kcal -->
                     <form id="formPasto" onsubmit="aggiungiPasto(event)">
-                        <label>Pasto</label>
+                        <label for="tipoPasto">Pasto</label>
                         <select id="tipoPasto">
                             <option value="Colazione">Colazione</option>
                             <option value="Pranzo">Pranzo</option>
@@ -180,16 +192,18 @@
                             <option value="Spuntino">Spuntino</option>
                         </select>
 
-                        <label>Alimento</label>
+                        <label for="cercaAlimento">Alimento</label>
                         <input type="text" id="cercaAlimento" placeholder="Cerca nel database..." oninput="cercaAlimentiDB()" required autocomplete="off">
-                        <div id="risultatiRicerca" style="background:var(--card);border:1px solid var(--bordo);border-radius:10px;max-height:150px;overflow-y:auto;display:none;margin-top:4px"></div>
+                        <!-- Suggerimenti della ricerca: li riempie app.js mentre si scrive -->
+                        <div id="risultatiRicerca" style="display:none"></div>
 
-                        <label>Quantità (g / ml)</label>
+                        <label for="quantitaPasto">Quantità (g / ml)</label>
+                        <!-- Quantità in grammi o millilitri: ogni modifica ricalcola le kcal -->
                         <input type="number" id="quantitaPasto" placeholder="Es. 100" min="1" required oninput="calcolaKcalPasto()">
 
-                        <p id="kcalCalcolate" style="margin-top:10px;font-weight:bold;color:var(--primario);font-size:14px">Calorie stimate: 0 kcal</p>
+                        <p id="kcalCalcolate" class="kcal-stima">Calorie stimate: 0 kcal</p>
 
-                        <button type="submit">Aggiungi Pasto</button>
+                        <button type="submit">Aggiungi pasto</button>
                     </form>
                 </div>
 
@@ -203,20 +217,23 @@
             <section id="calendario" class="pagina">
                 <div class="cal-testa">
                     <h1 id="meseAnnoCal">Mese Anno</h1>
-                    <div>
-                        <button onclick="cambiaMese(-1)">‹</button>
-                        <button onclick="cambiaMese(1)">›</button>
+                    <div class="frecce">
+                        <button type="button" onclick="cambiaMese(-1)" aria-label="Mese precedente">‹</button>
+                        <button type="button" onclick="cambiaMese(1)" aria-label="Mese successivo">›</button>
                     </div>
                 </div>
                 <p class="sottotitolo">Seleziona una data per visualizzare o aggiungere dati</p>
 
                 <div class="cal-streak" id="calStreakInfo"></div>
 
-                <div class="card" style="padding:15px">
+                <div class="card card-cal">
+                    <!-- Intestazione con i giorni della settimana -->
                     <div class="cal-griglia cal-sett">
                         <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
                     </div>
-                    <div class="cal-griglia" id="grigliaCalendario" style="margin-top:8px"></div>
+                    <!-- Qui app.js disegna i giorni del mese -->
+                    <div class="cal-griglia" id="grigliaCalendario"></div>
+                    <!-- Legenda dei colori del calendario -->
                     <div class="cal-legenda">
                         <span><i class="leg-streak"></i> Giorni con la streak</span>
                         <span><i class="leg-dati"></i> Pasti registrati</span>
@@ -237,17 +254,20 @@
                 <div class="card form-card">
                     <h3>Nuovo alimento</h3>
 
+                    <!-- Form per creare un alimento personalizzato (valori per 100 g) -->
                     <form id="formAlimento" onsubmit="salvaAlimento(event)">
-                        <label>Nome alimento</label>
+                        <label for="nomeAlimento">Nome alimento</label>
                         <input type="text" id="nomeAlimento" placeholder="Es. Mela, Petto di pollo..." required>
 
-                        <label>Valori per 100g / 100ml</label>
-                        <input type="number" id="kcal100" placeholder="Kcal" min="0" step="any" required>
-                        <input type="number" id="prot100" placeholder="Proteine (g)" min="0" step="any">
-                        <input type="number" id="carb100" placeholder="Carboidrati (g)" min="0" step="any">
-                        <input type="number" id="gras100" placeholder="Grassi (g)" min="0" step="any">
+                        <label for="kcal100">Valori per 100g / 100ml</label>
+                        <div class="riga-2">
+                            <input type="number" id="kcal100" placeholder="Kcal" min="0" step="any" required>
+                            <input type="number" id="prot100" placeholder="Proteine (g)" min="0" step="any">
+                            <input type="number" id="carb100" placeholder="Carboidrati (g)" min="0" step="any">
+                            <input type="number" id="gras100" placeholder="Grassi (g)" min="0" step="any">
+                        </div>
 
-                        <button type="submit">Salva Alimento</button>
+                        <button type="submit">Salva alimento</button>
                     </form>
                 </div>
 
@@ -256,7 +276,7 @@
                     <p class="vuoto">Nessun alimento personalizzato inserito.</p>
                 </div>
 
-                <h3 style="margin-top:25px">Elementi recenti nel diario</h3>
+                <h3>Elementi recenti nel diario</h3>
                 <div id="listaElementiRecenti">
                     <p class="vuoto">Nessun elemento recente.</p>
                 </div>
@@ -268,26 +288,32 @@
                 <p class="sottotitolo">Traccia le tue attività sportive</p>
 
                 <div class="card form-card">
-                    <h3>Registra Allenamento</h3>
+                    <h3>Registra allenamento</h3>
 
+                    <!-- Form per registrare un allenamento (tipo, durata, kcal, note) -->
                     <form id="formAllenamento" onsubmit="salvaAllenamento(event)">
-                        <label>Tipo di attività</label>
+                        <label for="tipoAllenamento">Tipo di attività</label>
                         <input type="text" id="tipoAllenamento" placeholder="Es. Corsa, Palestra, Nuoto..." required>
 
-                        <label>Durata (minuti)</label>
-                        <input type="number" id="durataAllenamento" placeholder="Es. 45" min="1" required>
+                        <div class="riga-2">
+                            <div>
+                                <label for="durataAllenamento">Durata (minuti)</label>
+                                <input type="number" id="durataAllenamento" placeholder="Es. 45" min="1" required>
+                            </div>
+                            <div>
+                                <label for="kcalBruciate">Kcal bruciate</label>
+                                <input type="number" id="kcalBruciate" placeholder="Es. 300" min="0">
+                            </div>
+                        </div>
 
-                        <label>Calorie bruciate (kcal stimate)</label>
-                        <input type="number" id="kcalBruciate" placeholder="Es. 300" min="0">
-
-                        <label>Note / Esercizi</label>
+                        <label for="noteAllenamento">Note / Esercizi</label>
                         <textarea id="noteAllenamento" placeholder="Dettagli allenamento..."></textarea>
 
-                        <button type="submit">Salva Allenamento</button>
+                        <button type="submit">Salva allenamento</button>
                     </form>
                 </div>
 
-                <h3>Storico Allenamenti</h3>
+                <h3>Storico allenamenti</h3>
 
                 <div id="listaAllenamenti">
                     <p class="vuoto">Nessun allenamento registrato.</p>
@@ -296,8 +322,8 @@
 
             <!-- PESO / SONNO (si apre dalla Home) -->
             <section id="progressi" class="pagina">
-                <button class="btn-indietro" onclick="mostraPagina('home')">‹ Indietro</button>
-                <h1 id="titoloProgressi">Peso</h1>
+                <button type="button" class="btn-indietro" onclick="mostraPagina('home')">‹ Indietro</button>
+                <h1 id="titoloProgressi" class="titolo-progressi">Peso</h1>
                 <p class="sottotitolo" id="sottotitoloProgressi"></p>
 
                 <div id="sezPeso">
@@ -337,6 +363,7 @@
                     <div class="card" id="cardSveglia">
                         <div class="card-testa">
                             <h3>⏰ Sveglia</h3>
+                            <!-- Interruttore per attivare o spegnere la sveglia -->
                             <label class="interruttore" aria-label="Attiva la sveglia">
                                 <input type="checkbox" id="svAttiva" onchange="salvaSveglia()">
                                 <span class="interruttore-pallino"></span>
@@ -355,6 +382,9 @@
                         </div>
 
                         <div class="sv-riepilogo" id="svRiepilogo"></div>
+                        <!-- NUOVO: crea la stessa sveglia nell'app Orologio del telefono (suona anche con l'app chiusa) -->
+                        <button type="button" class="btn-secondario" onclick="impostaSvegliaTelefono()">📱 Imposta anche sulla sveglia del telefono</button>
+                        <!-- Qui app.js mostra "Vado a dormire" oppure la sessione di sonno in corso -->
                         <div id="svSessione"></div>
                     </div>
 
@@ -389,28 +419,29 @@
         </main>
 
         <!-- MENU INFERIORE -->
-        <nav class="menu">
-            <button class="menu-item attivo" onclick="mostraPagina('home', this)">
+        <!-- Menu in basso: ogni pulsante apre una pagina con mostraPagina() -->
+        <nav class="menu" aria-label="Navigazione principale">
+            <button type="button" class="menu-item attivo" onclick="mostraPagina('home', this)">
                 <span>🏠</span>
                 <small>Home</small>
             </button>
 
-            <button class="menu-item" onclick="mostraPagina('cronologia', this)">
+            <button type="button" class="menu-item" onclick="mostraPagina('cronologia', this)">
                 <span>📖</span>
                 <small>Diario</small>
             </button>
 
-            <button class="menu-item" onclick="mostraPagina('calendario', this)">
+            <button type="button" class="menu-item" onclick="mostraPagina('calendario', this)">
                 <span>📅</span>
                 <small>Calendario</small>
             </button>
 
-            <button class="menu-item" onclick="mostraPagina('alimenti', this)">
+            <button type="button" class="menu-item" onclick="mostraPagina('alimenti', this)">
                 <span>🍎</span>
                 <small>Alimenti</small>
             </button>
 
-            <button class="menu-item" onclick="mostraPagina('allenamenti', this)">
+            <button type="button" class="menu-item" onclick="mostraPagina('allenamenti', this)">
                 <span>🏋️</span>
                 <small>Sport</small>
             </button>
@@ -418,23 +449,24 @@
 
     </div>
 
+    <!-- FINESTRE (modali) e schermate a tutto schermo: restano nascoste finché app.js non le apre -->
     <!-- MODALE MODIFICA PASTO -->
     <div id="modaleModificaPasto" class="modale" style="display:none">
         <div class="modale-box">
-            <h3>Modifica Pasto</h3>
-            <label>Tipo Pasto</label>
+            <h3>Modifica pasto</h3>
+            <label for="modTipoPasto">Tipo pasto</label>
             <select id="modTipoPasto">
                 <option value="Colazione">Colazione</option>
                 <option value="Pranzo">Pranzo</option>
                 <option value="Cena">Cena</option>
                 <option value="Spuntino">Spuntino</option>
             </select>
-            <label>Quantità (g / ml)</label>
+            <label for="modQuantitaPasto">Quantità (g / ml)</label>
             <input type="number" id="modQuantitaPasto" min="1" oninput="calcolaModKcal()">
-            <p id="modKcalTesto" style="margin-top:10px;font-weight:bold;color:var(--primario);font-size:14px"></p>
+            <p id="modKcalTesto" class="kcal-stima"></p>
             <div class="modale-btn">
-                <button onclick="chiudiModalePasto()">Annulla</button>
-                <button id="modOk" onclick="confermaModificaPasto()">Salva</button>
+                <button type="button" onclick="chiudiModalePasto()">Annulla</button>
+                <button type="button" id="modOk" onclick="confermaModificaPasto()">Salva</button>
             </div>
         </div>
     </div>
@@ -442,20 +474,20 @@
     <!-- MODALE MODIFICA ALIMENTO PERSONALIZZATO -->
     <div id="modaleModificaAlimento" class="modale" style="display:none">
         <div class="modale-box">
-            <h3>Modifica Alimento</h3>
-            <label>Nome alimento</label>
+            <h3>Modifica alimento</h3>
+            <label for="modNomeAlimento">Nome alimento</label>
             <input type="text" id="modNomeAlimento" required>
-            <label>Kcal per 100g/ml</label>
+            <label for="modKcal100">Kcal per 100g/ml</label>
             <input type="number" id="modKcal100" min="0" step="any" required>
-            <label>Proteine (g)</label>
+            <label for="modProt100">Proteine (g)</label>
             <input type="number" id="modProt100" min="0" step="any">
-            <label>Carboidrati (g)</label>
+            <label for="modCarb100">Carboidrati (g)</label>
             <input type="number" id="modCarb100" min="0" step="any">
-            <label>Grassi (g)</label>
+            <label for="modGras100">Grassi (g)</label>
             <input type="number" id="modGras100" min="0" step="any">
             <div class="modale-btn">
-                <button onclick="chiudiModaleAlimento()">Annulla</button>
-                <button id="modOkAlimento" onclick="confermaModificaAlimento()">Salva</button>
+                <button type="button" onclick="chiudiModaleAlimento()">Annulla</button>
+                <button type="button" id="modOkAlimento" onclick="confermaModificaAlimento()">Salva</button>
             </div>
         </div>
     </div>
@@ -471,6 +503,7 @@
                 <button type="button" id="tabRegistrati" onclick="mostraTabAuth('registrati')">Registrati</button>
             </div>
 
+            <!-- Form di accesso: il controllo della password lo fa app.js -->
             <form id="formLogin" onsubmit="eseguiLogin(event)">
                 <label for="loginUsername">Nome utente</label>
                 <input type="text" id="loginUsername" autocomplete="username" required>
@@ -482,12 +515,14 @@
                 <button type="submit" class="btn-primario">Accedi</button>
             </form>
 
+            <!-- Form di registrazione: la password deve rispettare i requisiti qui sotto -->
             <form id="formRegistrazione" style="display:none" onsubmit="eseguiRegistrazione(event)">
                 <label for="regUsername">Nome utente</label>
                 <input type="text" id="regUsername" placeholder="3-20 caratteri: lettere, numeri, _ . -" maxlength="20" autocomplete="username" required>
 
                 <label for="regPassword">Password</label>
                 <input type="password" id="regPassword" oninput="aggiornaRequisitiPassword()" autocomplete="new-password" required>
+                <!-- Requisiti della password: diventano verdi mentre si scrive -->
                 <ul class="requisiti" id="requisitiPassword">
                     <li data-req="len">Almeno 8 caratteri</li>
                     <li data-req="upper">Almeno una lettera maiuscola</li>
@@ -510,6 +545,7 @@
             <h3 id="dpTitolo">Dati personali</h3>
             <p id="dpIntro" class="dp-intro"></p>
             <form id="formDatiPersonali" onsubmit="salvaDatiPersonali(event)">
+                <!-- Passo 1 dei dati personali: nome, sesso, età, peso, altezza -->
                 <div id="dpPasso1">
                     <label for="dpNome">Nome</label>
                     <input type="text" id="dpNome" maxlength="30" autocomplete="given-name" required>
@@ -520,16 +556,22 @@
                         <option value="F">Donna</option>
                     </select>
 
-                    <label for="dpEta">Età (anni)</label>
-                    <input type="number" id="dpEta" min="14" max="100" step="1" placeholder="Es. 25" required>
-
-                    <label for="dpPeso">Peso (kg)</label>
-                    <input type="number" id="dpPeso" min="30" max="300" step="any" placeholder="Es. 70" required>
+                    <div class="riga-2">
+                        <div>
+                            <label for="dpEta">Età (anni)</label>
+                            <input type="number" id="dpEta" min="14" max="100" step="1" placeholder="Es. 25" required>
+                        </div>
+                        <div>
+                            <label for="dpPeso">Peso (kg)</label>
+                            <input type="number" id="dpPeso" min="30" max="300" step="any" placeholder="Es. 70" required>
+                        </div>
+                    </div>
 
                     <label for="dpAltezza">Altezza (cm)</label>
                     <input type="number" id="dpAltezza" min="120" max="230" step="any" placeholder="Es. 175" required>
                 </div>
 
+                <!-- Passo 2: obiettivo di kcal giornaliere, deciso dall'utente -->
                 <div id="dpPasso2" hidden>
                     <label for="dpKcal">Kcal che vuoi mangiare al giorno</label>
                     <input type="number" id="dpKcal" inputmode="numeric" placeholder="Es. 2000">
@@ -599,6 +641,7 @@
     </div>
 
     <!-- SVEGLIA CHE SUONA -->
+    <!-- Schermata a tutto schermo che compare quando la sveglia suona -->
     <div id="overlaySveglia" class="overlay-sveglia" style="display:none">
         <div class="overlay-sveglia-box">
             <div class="os-sole">⏰</div>
@@ -609,6 +652,7 @@
         </div>
     </div>
 
+    <!-- Tutta la logica è in app.js -->
     <script src="firebase-config.js"></script>
     <script src="firebase-bundle.js"></script>
     <script src="app.js"></script>

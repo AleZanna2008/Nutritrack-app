@@ -1,21 +1,26 @@
 /* ==========================================================================
    NUTRITRACK - APP.JS
+   Tutta la logica dell'app: login, pasti, allenamenti, peso, sonno,
+   calendario, punti/missioni e sveglia. Account e dati sono nel cloud (Firebase).
    ========================================================================== */
 
 // ---------- COSTANTI ----------
+// Chiave con cui salviamo il tema scelto su questo dispositivo (localStorage)
 const CHIAVE_TEMA = "nutritrack_tema";
 
 const TIPI_PASTO = ["Colazione", "Pranzo", "Spuntino", "Cena"];
-const MESI_BREVI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
 const MESI_LUNGHI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
-const MESI_NOMI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
-const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+// NUOVO: le altre due liste dei mesi si ricavano da quella sopra (prima erano scritte a mano)
+const MESI_NOMI = MESI_LUNGHI.map(m => m[0].toUpperCase() + m.slice(1));   // "Gennaio"
+const MESI_BREVI = MESI_NOMI.map(m => m.slice(0, 3));                      // "Gen"
+const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];    // parte da domenica come Date.getDay()
 
+// Limiti dell'obiettivo calorico e fattore usato per stimare il fabbisogno
 const KCAL_MIN = 800;
 const KCAL_MAX = 6000;
 const FATTORE_BASE = 1.2;
 
-// Database alimenti predefinito
+// Database alimenti predefinito: valori per 100 g (o 100 ml): kcal, proteine, carboidrati, grassi
 const dbAlimenti = [
     { id: "db1", nome: "Mela", kcal100: 52, prot100: 0.3, carb100: 14, gras100: 0.2, unita: "g" },
     { id: "db2", nome: "Banana", kcal100: 89, prot100: 1.1, carb100: 23, gras100: 0.3, unita: "g" },
@@ -34,7 +39,8 @@ const dbAlimenti = [
     { id: "db15", nome: "Avocado", kcal100: 160, prot100: 2, carb100: 9, gras100: 15, unita: "g" }
 ];
 
-// Missioni giornaliere
+// Missioni giornaliere: ogni missione completata dà i suoi punti
+// (BONUS_*: extra per la giornata perfetta e per le streak di 3, 7, 14... giorni)
 const MISSIONI = [
     { id: "accesso", icona: "🔑", titolo: "Accedi all'app", breve: "Accesso", punti: 10 },
     { id: "peso", icona: "⚖️", titolo: "Registra il tuo peso", breve: "Peso registrato", punti: 15 },
@@ -47,7 +53,7 @@ const BONUS_GIORNATA_PERFETTA = 25;
 const BONUS_STREAK = [[3, 20], [7, 50], [14, 100], [30, 250], [60, 500], [100, 1000]];
 const NOMI_LIVELLO = ["Novizio", "Costante", "Atleta", "Campione", "Leggenda"];
 
-// Temi colore
+// Temi colore: "colori" = pallino nel menu, "barra" = colore della barra del telefono (uguale a --bg nel CSS)
 const TEMI = [
     { id: "foresta", nome: "Foresta", colori: ["#1f8f5f", "#e6f5ed"], barra: "#f3f5f7" },
     { id: "oceano", nome: "Oceano", colori: ["#1e78d4", "#e3effc"], barra: "#f0f5fa" },
@@ -56,7 +62,8 @@ const TEMI = [
     { id: "notte", nome: "Notte", colori: ["#34c38a", "#12161c"], barra: "#12161c" }
 ];
 
-// ---------- VARIABILI ----------
+// ---------- VARIABILI GLOBALI (lo "stato" dell'app) ----------
+// Utente
 let utenteCorrente = null;   // id dell'account su Firebase (uid) di chi ha fatto il login
 let usernameCorrente = "";   // nome utente scelto in registrazione
 let profilo = null;          // dati personali: nome, sesso, eta, peso, altezza, kcal
@@ -65,18 +72,21 @@ let OBIETTIVO_KCAL = 0;           // obiettivo di oggi (kcal scelte + allenament
 let OBIETTIVO_BASE = 0;           // kcal scelte dall'utente
 let KCAL_ALLENAMENTO_OGGI = 0;    // kcal bruciate oggi con gli allenamenti
 
-let alimenti = [];
+// Dati salvati dell'utente
+let alimenti = [];     // alimenti personalizzati
 let pasti = [];
 let allenamenti = [];
-let pesi = [];     // [{ data: "AAAA-MM-GG", kg: 70 }]
-let sonno = [];    // [{ data: "AAAA-MM-GG", ore: 7.5 }]
+let pesi = [];         // [{ data: "AAAA-MM-GG", kg: 70 }]
+let sonno = [];        // [{ data: "AAAA-MM-GG", ore: 7.5 }]
 
+// Navigazione: cosa sta guardando l'utente
 let annoPeso = new Date().getFullYear();
 let dataSelezionata = oggiISO();
-let offsetSettimana = 0;
+let offsetSettimana = 0;   // 0 = settimana corrente, -1 = quella prima, ...
 let calAnno;
 let calMese;
 
+// Modali e form in corso
 let alimentoSelezionato = null;
 let idPastoInModifica = null;
 let idAlimentoInModifica = null;
@@ -84,10 +94,12 @@ let primoAccessoDati = false;
 let passoDati = 1;   // in registrazione: 1 = dati personali, 2 = kcal
 let sezioneProgressi = "peso";
 
+// Punti, missioni e streak
 let gioco = nuovoGioco();
 let giornoCorrente = null;
 let animaFiamma = false;
 
+// Sveglia (timer, suono e blocco dello schermo)
 let sveglia = nuovaSveglia();
 let timerSveglia = null;
 let overlayAperto = false;
@@ -97,17 +109,17 @@ let wakeLock = null;
 
 
 // ---------- FUNZIONI DI SUPPORTO ----------
+// Scorciatoia per document.getElementById
 function getEl(id) {
     return document.getElementById(id);
 }
 
+// 7 -> "07" (per ore, minuti, mesi e giorni)
 function dueCifre(n) {
-    if (n < 10) {
-        return "0" + n;
-    }
-    return "" + n;
+    return String(n).padStart(2, "0");
 }
 
+// ---- Date: nell'app una data è sempre una stringa "AAAA-MM-GG" ----
 function isoDaData(d) {
     return d.getFullYear() + "-" + dueCifre(d.getMonth() + 1) + "-" + dueCifre(d.getDate());
 }
@@ -116,88 +128,76 @@ function oggiISO() {
     return isoDaData(new Date());
 }
 
+// NUOVO: spezza "AAAA-MM-GG" in tre numeri (prima ogni funzione lo rifaceva da sola)
+function partiData(iso) {
+    const [anno, mese, giorno] = iso.split("-").map(Number);
+    return { anno, mese, giorno };
+}
+
+// "2026-12-15" -> "15/12/2026"
 function fDataIta(iso) {
-    if (!iso) {
-        return "";
-    }
-    let p = iso.split("-");
-    return p[2] + "/" + p[1] + "/" + p[0];
+    if (!iso) return "";
+    const p = partiData(iso);
+    return dueCifre(p.giorno) + "/" + dueCifre(p.mese) + "/" + p.anno;
 }
 
+// "2026-12-15" -> "15 dicembre 2026"
 function fDataLunga(iso) {
-    let p = iso.split("-");
-    return Number(p[2]) + " " + MESI_LUNGHI[Number(p[1]) - 1] + " " + Number(p[0]);
+    const p = partiData(iso);
+    return p.giorno + " " + MESI_LUNGHI[p.mese - 1] + " " + p.anno;
 }
 
+// Somma (o sottrae, se negativo) dei giorni a una data
 function aggiungiGiorni(iso, delta) {
-    let p = iso.split("-");
-    let d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + delta);
-    return isoDaData(d);
+    const p = partiData(iso);
+    return isoDaData(new Date(p.anno, p.mese - 1, p.giorno + delta));
 }
 
+// Quanti giorni sono passati dal 1 gennaio (0 = 1 gennaio)
 function giornoDellAnno(iso) {
-    let p = iso.split("-");
-    let giorno = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-    let capodanno = Date.UTC(Number(p[0]), 0, 1);
-    return Math.round((giorno - capodanno) / 86400000);
+    const p = partiData(iso);
+    const giorno = Date.UTC(p.anno, p.mese - 1, p.giorno);
+    const capodanno = Date.UTC(p.anno, 0, 1);
+    return Math.round((giorno - capodanno) / 86400000);   // 86400000 = ms in un giorno
 }
 
+// 365 oppure 366 (anno bisestile)
 function giorniNellAnno(anno) {
-    if ((anno % 4 === 0 && anno % 100 !== 0) || anno % 400 === 0) {
-        return 366;
-    }
-    return 365;
+    const bisestile = (anno % 4 === 0 && anno % 100 !== 0) || anno % 400 === 0;
+    return bisestile ? 366 : 365;
 }
 
+// "oggi", "ieri" oppure "15/12"
 function etichettaGiorno(iso) {
-    if (iso === oggiISO()) {
-        return "oggi";
-    }
-    if (iso === aggiungiGiorni(oggiISO(), -1)) {
-        return "ieri";
-    }
+    if (iso === oggiISO()) return "oggi";
+    if (iso === aggiungiGiorni(oggiISO(), -1)) return "ieri";
     return fDataIta(iso).slice(0, 5);
 }
 
-// numero con al massimo "decimali" cifre decimali (senza zeri inutili)
-function fmtNum(n, decimali) {
-    if (decimali === undefined) {
-        decimali = 1;
-    }
+// ---- Numeri e liste ----
+// Numero con al massimo "decimali" cifre (senza zeri inutili): 70.50 -> "70.5"
+function fmtNum(n, decimali = 1) {
     return String(Number(n.toFixed(decimali)));
 }
 
-// ore decimali -> "7h 30m"
+// Ore decimali -> "7h 30m"
 function fmtOre(ore) {
-    let tot = Math.round(ore * 60);
-    let h = Math.floor(tot / 60);
-    let m = tot % 60;
-    if (m) {
-        return h + "h " + dueCifre(m) + "m";
-    }
-    return h + "h";
+    const tot = Math.round(ore * 60);
+    const h = Math.floor(tot / 60);
+    const m = tot % 60;
+    return m ? h + "h " + dueCifre(m) + "m" : h + "h";
 }
 
+// Valore minimo e massimo di una lista (undefined se la lista è vuota)
 function minimo(lista) {
-    let risultato = lista[0];
-    for (let i = 1; i < lista.length; i++) {
-        if (lista[i] < risultato) {
-            risultato = lista[i];
-        }
-    }
-    return risultato;
+    return lista.length ? Math.min(...lista) : undefined;
 }
 
 function massimo(lista) {
-    let risultato = lista[0];
-    for (let i = 1; i < lista.length; i++) {
-        if (lista[i] > risultato) {
-            risultato = lista[i];
-        }
-    }
-    return risultato;
+    return lista.length ? Math.max(...lista) : undefined;
 }
 
+// Funzioni per .sort(): dalla data più recente alla più vecchia e viceversa
 function dataDecrescente(a, b) {
     return b.data.localeCompare(a.data);
 }
@@ -206,28 +206,23 @@ function dataCrescente(a, b) {
     return a.data.localeCompare(b.data);
 }
 
+// Copia tutti i campi di "origine" dentro "destinazione"
 function copiaCampi(destinazione, origine) {
-    for (let chiave in origine) {
-        destinazione[chiave] = origine[chiave];
-    }
-    return destinazione;
+    return Object.assign(destinazione, origine);
 }
 
+// Messaggio che compare in basso per 2,5 secondi (rosso se "errore" è true)
 function mostraToast(msg, errore) {
-    let t = document.createElement("div");
-    t.className = "toast";
-    if (errore) {
-        t.className = "toast toast-err";
-    }
+    const t = document.createElement("div");
+    t.className = errore ? "toast toast-err" : "toast";
     t.textContent = msg;
-    let aperti = document.querySelectorAll(".toast").length;
+    // Se ci sono già altri messaggi visibili, il nuovo si impila sopra
+    const aperti = document.querySelectorAll(".toast").length;
     if (aperti > 0) {
         t.style.bottom = (105 + aperti * 58) + "px";
     }
     document.body.appendChild(t);
-    setTimeout(function () {
-        t.remove();
-    }, 2500);
+    setTimeout(() => t.remove(), 2500);
 }
 
 
@@ -239,6 +234,7 @@ let scrittureInAttesa = {};       // nome -> { uid, json, timer }
 let scrittureInVolo = [];         // promesse di salvataggi inviati e non ancora confermati
 let erroreCloudMostrato = false;
 
+// Legge e converte da JSON; se manca o è rovinato restituisce "predefinito"
 function leggiDati(nome, predefinito) {
     try {
         let valore = JSON.parse(cacheDati[nome]);
@@ -251,6 +247,7 @@ function leggiDati(nome, predefinito) {
     }
 }
 
+// Salva e, se serve, aggiorna obiettivo e missioni
 function salvaDati(nome, valore) {
     let json = JSON.stringify(valore);
     if (json === undefined) {
@@ -259,10 +256,10 @@ function salvaDati(nome, valore) {
     cacheDati[nome] = json;
     accodaScrittura(nome, json);
     if (nome === "allenamenti") {
-        aggiornaObiettivo();
+        aggiornaObiettivo();   // gli allenamenti di oggi aumentano le kcal disponibili
     }
-    if (nome === "pasti" || nome === "allenamenti" || nome === "pesi" || nome === "sonno") {
-        controllaMissioni();
+    if (["pasti", "allenamenti", "pesi", "sonno"].includes(nome)) {
+        controllaMissioni();   // questi dati possono completare una missione
     }
 }
 
@@ -327,69 +324,62 @@ function nessunaScritturaPendente() {
     return nomiInAttesa().length === 0 && scrittureInVolo.length === 0;
 }
 
+// Totale kcal mangiate in un giorno
 function kcalDelGiorno(iso) {
-    let totale = 0;
-    for (let i = 0; i < pasti.length; i++) {
-        if (pasti[i].data === iso) {
-            totale = totale + Number(pasti[i].kcal);
-        }
-    }
-    return totale;
+    return pasti
+        .filter(p => p.data === iso)
+        .reduce((totale, p) => totale + Number(p.kcal), 0);
 }
 
 
 // ---------- NAVIGAZIONE TRA LE PAGINE ----------
-function mostraPagina(id, voceMenu) {
-    let pagine = document.querySelectorAll(".pagina");
-    for (let i = 0; i < pagine.length; i++) {
-        pagine[i].classList.remove("attiva");
-    }
-    let voci = document.querySelectorAll(".menu-item");
-    for (let i = 0; i < voci.length; i++) {
-        voci[i].classList.remove("attivo");
-    }
+// NUOVO: tabella "pagina -> funzione che la disegna". Sostituisce le due liste di "if"
+// che prima erano ripetute in mostraPagina e aggiornaPaginaCorrente.
+const DISEGNA_PAGINA = {
+    "home": mostraHome,
+    "cronologia": mostraCronologia,
+    "calendario": mostraCalendario,
+    "alimenti": mostraAlimenti,
+    "allenamenti": mostraAllenamenti,
+    "dettaglio-kcal": mostraDettaglioKcal,
+    "progressi": mostraProgressi
+};
 
-    let pagina = getEl(id);
-    if (pagina) {
-        pagina.classList.add("attiva");
-    }
+// Mostra la pagina "id", evidenzia la voce del menu e ne disegna il contenuto
+function mostraPagina(id, voceMenu) {
+    // Nasconde tutte le pagine e spegne tutte le voci del menu
+    document.querySelectorAll(".pagina").forEach(p => p.classList.remove("attiva"));
+    document.querySelectorAll(".menu-item").forEach(v => v.classList.remove("attivo"));
+
+    const pagina = getEl(id);
+    if (pagina) pagina.classList.add("attiva");
 
     // Peso/Sonno e dettaglio kcal non hanno una voce nel menu: resta evidenziata la Home
-    let idMenu = id;
-    if (id === "progressi" || id === "dettaglio-kcal") {
-        idMenu = "home";
-    }
-    let voce = voceMenu;
-    if (!voce) {
-        voce = document.querySelector('.menu-item[onclick*="\'' + idMenu + '\'"]');
-    }
-    if (voce) {
-        voce.classList.add("attivo");
-    }
+    const idMenu = (id === "progressi" || id === "dettaglio-kcal") ? "home" : id;
+    const voce = voceMenu || document.querySelector('.menu-item[onclick*="\'' + idMenu + '\'"]');
+    if (voce) voce.classList.add("attivo");
 
-    if (id === "home") mostraHome();
-    if (id === "cronologia") mostraCronologia();
-    if (id === "calendario") mostraCalendario();
-    if (id === "alimenti") mostraAlimenti();
-    if (id === "allenamenti") mostraAllenamenti();
-    if (id === "dettaglio-kcal") mostraDettaglioKcal();
-    if (id === "progressi") mostraProgressi();
+    if (DISEGNA_PAGINA[id]) DISEGNA_PAGINA[id]();
 }
 
-// ridisegna la pagina che si sta guardando
+// Ridisegna la pagina che si sta guardando
 function aggiornaPaginaCorrente() {
-    let attiva = document.querySelector(".pagina.attiva");
-    if (!attiva) {
-        return;
+    const attiva = document.querySelector(".pagina.attiva");
+    if (attiva && DISEGNA_PAGINA[attiva.id]) {
+        DISEGNA_PAGINA[attiva.id]();
     }
-    if (attiva.id === "home") mostraHome();
-    if (attiva.id === "cronologia") mostraCronologia();
-    if (attiva.id === "calendario") mostraCalendario();
-    if (attiva.id === "alimenti") mostraAlimenti();
-    if (attiva.id === "allenamenti") mostraAllenamenti();
-    if (attiva.id === "dettaglio-kcal") mostraDettaglioKcal();
-    if (attiva.id === "progressi") mostraProgressi();
 }
+
+
+// NUOVO: le card cliccabili (role="button" nell'HTML) si attivano anche con Invio o Spazio.
+// Prima ognuna aveva il proprio onkeydown scritto nell'HTML.
+document.addEventListener("keydown", function (e) {
+    const el = e.target;
+    if (el.getAttribute("role") === "button" && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        el.click();
+    }
+});
 
 
 // ---------- HOME ----------
@@ -405,6 +395,7 @@ function ggMm(d) {
     return dueCifre(d.getDate()) + "/" + dueCifre(d.getMonth() + 1);
 }
 
+// Disegna la Home: kcal di oggi, anello, punti, mini-card peso/sonno, grafico della settimana e allenamenti recenti.
 function mostraHome() {
     if (nomeUtente) {
         getEl("saluto").textContent = "Ciao " + nomeUtente + "! 👋";
@@ -426,6 +417,7 @@ function mostraHome() {
         getEl("obiettivoTesto").textContent = "su " + OBIETTIVO_KCAL + " kcal · tocca per dettagli";
     }
     document.querySelector(".cerchio span").textContent = percentuale + "%";
+    document.querySelector(".cerchio").style.setProperty("--perc", Math.min(Math.max(percentuale, 0), 100));
 
     // la freccia "avanti" della settimana non va oltre la settimana corrente
     let btnAvanti = getEl("btnSettimanaAvanti");
@@ -504,6 +496,7 @@ function mostraHome() {
 
 
 // ---------- DETTAGLIO KCAL E MACRONUTRIENTI ----------
+// Cerca un alimento per nome, prima tra quelli personalizzati e poi nel database.
 function cercaAlimentoPerNome(nome) {
     let tutti = dbAlimenti.concat(alimenti);
     for (let i = 0; i < tutti.length; i++) {
@@ -531,6 +524,7 @@ function calcolaMacroPasto(p) {
     return { prot: prot, carb: carb, gras: gras };
 }
 
+// Disegna la pagina "Dettaglio giornaliero": obiettivo, macronutrienti e pasti di oggi.
 function mostraDettaglioKcal() {
     aggiornaObiettivo();
     getEl("obiettivoKcalValore").textContent = OBIETTIVO_KCAL + " kcal";
@@ -629,6 +623,7 @@ function mostraDettaglioKcal() {
     getEl("riepilogoPastiOggi").innerHTML = htmlPasti;
 }
 
+// Passa dalla scheda "Macronutrienti" a quella "Pasti" e viceversa.
 function mostraTabDettaglio(tab) {
     if (tab === "macro") {
         getEl("pannelloMacro").style.display = "";
@@ -645,6 +640,7 @@ function mostraTabDettaglio(tab) {
 
 
 // ---------- DIARIO E PASTI ----------
+// Disegna il Diario: l'elenco dei pasti del giorno selezionato.
 function mostraCronologia() {
     if (dataSelezionata === oggiISO()) {
         getEl("dataDiarioTesto").textContent = "Oggi (" + fDataIta(dataSelezionata) + ")";
@@ -679,6 +675,7 @@ function mostraCronologia() {
     getEl("listaPasti").innerHTML = html;
 }
 
+// Mentre si scrive nel campo "Alimento", mostra i suggerimenti che corrispondono al testo.
 function cercaAlimentiDB() {
     let testo = getEl("cercaAlimento").value.toLowerCase().trim();
     let box = getEl("risultatiRicerca");
@@ -707,6 +704,7 @@ function cercaAlimentiDB() {
     box.style.display = "block";
 }
 
+// Sceglie l'alimento toccato tra i suggerimenti e lo mette nel form.
 function selezionaAlimentoRicerca(id) {
     let tutti = dbAlimenti.concat(alimenti);
     for (let i = 0; i < tutti.length; i++) {
@@ -719,6 +717,7 @@ function selezionaAlimentoRicerca(id) {
     calcolaKcalPasto();
 }
 
+// Aggiorna la stima delle calorie in base all'alimento e alla quantità scritta.
 function calcolaKcalPasto() {
     let quantita = parseFloat(getEl("quantitaPasto").value) || 0;
     if (alimentoSelezionato && quantita > 0) {
@@ -729,6 +728,7 @@ function calcolaKcalPasto() {
     }
 }
 
+// Salva il pasto compilato nel form, poi aggiorna la pagina.
 function aggiungiPasto(e) {
     e.preventDefault();
     let nome = getEl("cercaAlimento").value.trim();
@@ -777,6 +777,7 @@ function aggiungiPasto(e) {
     mostraHome();
 }
 
+// Restituisce il pasto che ha quell'id.
 function trovaPasto(id) {
     for (let i = 0; i < pasti.length; i++) {
         if (pasti[i].id === id) {
@@ -786,6 +787,7 @@ function trovaPasto(id) {
     return null;
 }
 
+// Elimina un pasto e salva.
 function eliminaPasto(id) {
     let rimasti = [];
     for (let i = 0; i < pasti.length; i++) {
@@ -821,6 +823,7 @@ function kcalPerGrammo(p) {
     return 1.5;
 }
 
+// Aggiorna le calorie mostrate nella finestra di modifica del pasto.
 function calcolaModKcal() {
     let p = trovaPasto(idPastoInModifica);
     if (!p) {
@@ -831,11 +834,13 @@ function calcolaModKcal() {
     getEl("modKcalTesto").textContent = "Nuove calorie stimate: " + stima + " kcal";
 }
 
+// Chiude la finestra di modifica del pasto.
 function chiudiModalePasto() {
     getEl("modaleModificaPasto").style.display = "none";
     idPastoInModifica = null;
 }
 
+// Salva le modifiche fatte al pasto e aggiorna la pagina.
 function confermaModificaPasto() {
     let p = trovaPasto(idPastoInModifica);
     if (!p) {
@@ -867,6 +872,7 @@ function confermaModificaPasto() {
 
 
 // ---------- ALIMENTI PERSONALIZZATI ----------
+// Salva un nuovo alimento personalizzato (nome e valori per 100 g).
 function salvaAlimento(e) {
     e.preventDefault();
     let nome = getEl("nomeAlimento").value.trim();
@@ -896,6 +902,7 @@ function salvaAlimento(e) {
     mostraAlimenti();
 }
 
+// Disegna la pagina Alimenti: quelli personalizzati e gli elementi recenti del diario.
 function mostraAlimenti() {
     // 1. alimenti personalizzati
     if (alimenti.length === 0) {
@@ -942,6 +949,7 @@ function mostraAlimenti() {
     getEl("listaElementiRecenti").innerHTML = htmlRecenti;
 }
 
+// Restituisce l'alimento personalizzato che ha quell'id.
 function trovaAlimentoPersonale(id) {
     for (let i = 0; i < alimenti.length; i++) {
         if (alimenti[i].id === id) {
@@ -951,6 +959,7 @@ function trovaAlimentoPersonale(id) {
     return null;
 }
 
+// Elimina un alimento personalizzato e salva.
 function eliminaAlimento(id) {
     let rimasti = [];
     for (let i = 0; i < alimenti.length; i++) {
@@ -964,6 +973,7 @@ function eliminaAlimento(id) {
     mostraAlimenti();
 }
 
+// Apre la finestra per modificare un alimento personalizzato.
 function apriModificaAlimento(id) {
     let a = trovaAlimentoPersonale(id);
     if (!a) {
@@ -978,11 +988,13 @@ function apriModificaAlimento(id) {
     getEl("modaleModificaAlimento").style.display = "flex";
 }
 
+// Chiude la finestra di modifica dell'alimento.
 function chiudiModaleAlimento() {
     getEl("modaleModificaAlimento").style.display = "none";
     idAlimentoInModifica = null;
 }
 
+// Salva le modifiche fatte all'alimento personalizzato.
 function confermaModificaAlimento() {
     let a = trovaAlimentoPersonale(idAlimentoInModifica);
     if (!a) {
@@ -1014,6 +1026,7 @@ function confermaModificaAlimento() {
 
 
 // ---------- ALLENAMENTI ----------
+// Salva l'allenamento compilato nel form e aggiorna obiettivo e pagina.
 function salvaAllenamento(e) {
     e.preventDefault();
     let tipo = getEl("tipoAllenamento").value.trim();
@@ -1042,6 +1055,7 @@ function salvaAllenamento(e) {
     mostraHome();
 }
 
+// Costruisce il blocco HTML di un allenamento (con o senza il pulsante elimina).
 function htmlAllenamento(a, mostraElimina) {
     let kcalTesto = "";
     if (a.kcal > 0) {
@@ -1066,6 +1080,7 @@ function htmlAllenamento(a, mostraElimina) {
     `;
 }
 
+// Disegna lo storico degli allenamenti.
 function mostraAllenamenti() {
     if (allenamenti.length === 0) {
         getEl("listaAllenamenti").innerHTML = '<p class="vuoto">Nessun allenamento registrato.</p>';
@@ -1079,6 +1094,7 @@ function mostraAllenamenti() {
     getEl("listaAllenamenti").innerHTML = html;
 }
 
+// Elimina un allenamento e salva.
 function eliminaAllenamento(id) {
     let rimasti = [];
     for (let i = 0; i < allenamenti.length; i++) {
@@ -1095,10 +1111,12 @@ function eliminaAllenamento(id) {
 
 
 // ---------- CALENDARIO ----------
+// Dice se quel giorno conta per la streak (missioni completate).
 function haStreak(iso) {
     return gioco.accessi.indexOf(iso) !== -1;
 }
 
+// Disegna il calendario del mese con i giorni di streak, pasti e allenamenti.
 function mostraCalendario() {
     let ora = new Date();
     if (calAnno === undefined) {
@@ -1187,6 +1205,7 @@ function mostraCalendario() {
     aggiornaDettaglioCal();
 }
 
+// Scrive "1 giorno" o "N giorni" con il plurale giusto.
 function giorniTesto(n) {
     if (n === 1) {
         return n + " giorno";
@@ -1220,6 +1239,7 @@ function aggiornaRiepilogoStreakCal() {
     }
 }
 
+// Passa al mese precedente o successivo del calendario.
 function cambiaMese(delta) {
     calMese = calMese + delta;
     if (calMese < 0) {
@@ -1232,11 +1252,13 @@ function cambiaMese(delta) {
     mostraCalendario();
 }
 
+// Seleziona un giorno del calendario.
 function selezionaDataCal(iso) {
     dataSelezionata = iso;
     mostraCalendario();
 }
 
+// Apre la pagina Calendario su una certa data.
 function apriCalendario(iso) {
     dataSelezionata = iso;
     let p = iso.split("-");
@@ -1245,6 +1267,7 @@ function apriCalendario(iso) {
     mostraPagina("calendario", document.querySelectorAll(".menu-item")[2]);
 }
 
+// Mostra sotto il calendario pasti e allenamenti del giorno scelto.
 function aggiornaDettaglioCal() {
     let pastiG = [];
     for (let i = 0; i < pasti.length; i++) {
@@ -1295,6 +1318,7 @@ function aggiornaDettaglioCal() {
     `;
 }
 
+// Apre il Diario sulla data scelta, per aggiungere o vedere i pasti.
 function vaiAlDiarioPerData(iso) {
     dataSelezionata = iso;
     mostraPagina("cronologia", document.querySelectorAll(".menu-item")[1]);
@@ -1304,6 +1328,8 @@ function vaiAlDiarioPerData(iso) {
 // ---------- ACCOUNT: REGISTRAZIONE E LOGIN (Firebase Authentication) ----------
 // Account e dati sono nel cloud: lo stesso account funziona sul sito e nell'app Android.
 // La password non viene salvata da questo codice: la gestisce Firebase.
+
+// Restituisce i dati dell'utente collegato (null se non c'è nessuno)
 function trovaUtente(chiave) {
     if (chiave && chiave === utenteCorrente) {
         return { chiave: chiave, username: usernameCorrente };
@@ -1320,11 +1346,13 @@ function validaPassword(pw) {
     };
 }
 
+// Dice se la password rispetta tutti i requisiti.
 function passwordValida(pw) {
     let r = validaPassword(pw);
     return r.len && r.upper && r.num;
 }
 
+// Mentre si scrive, segna in verde i requisiti della password già rispettati.
 function aggiornaRequisitiPassword() {
     let r = validaPassword(getEl("regPassword").value);
     let voci = document.querySelectorAll("#requisitiPassword li");
@@ -1333,6 +1361,7 @@ function aggiornaRequisitiPassword() {
     }
 }
 
+// Passa tra "Accedi" e "Registrati" nella schermata di accesso.
 function mostraTabAuth(tab) {
     if (tab === "login") {
         getEl("formLogin").style.display = "";
@@ -1349,6 +1378,7 @@ function mostraTabAuth(tab) {
     getEl("erroreRegistrazione").textContent = "";
 }
 
+// Mostra la schermata di login e nasconde l'app.
 function mostraSchermataAuth() {
     document.querySelector(".app").style.display = "none";
     getEl("modaleDatiPersonali").style.display = "none";
@@ -1406,6 +1436,7 @@ async function entraConAccount(info) {
     avviaSessione(info.uid);
 }
 
+// Controlla i dati e crea un nuovo account, poi apre il primo accesso.
 async function eseguiRegistrazione(e) {
     e.preventDefault();
     let errore = getEl("erroreRegistrazione");
@@ -1444,6 +1475,7 @@ async function eseguiRegistrazione(e) {
     }
 }
 
+// Controlla nome utente e password e, se giusti, avvia la sessione.
 async function eseguiLogin(e) {
     e.preventDefault();
     let errore = getEl("erroreLogin");
@@ -1515,6 +1547,7 @@ async function aggiornaDaCloud() {
     }
 }
 
+// Legge dalla memoria (scaricati dal cloud) tutti i dati dell'utente (pasti, pesi, sonno...).
 function caricaDatiUtente() {
     profilo = leggiDati("profilo", null);
     alimenti = leggiDati("alimenti", []);
@@ -1539,6 +1572,7 @@ function caricaDatiUtente() {
     aggiornaObiettivo();
 }
 
+// Entra nell'app: carica i dati, mostra l'interfaccia e avvia il controllo della sveglia.
 function avviaSessione(chiave) {
     utenteCorrente = chiave;
     caricaDatiUtente();
@@ -1574,9 +1608,10 @@ function avviaSessione(chiave) {
     controllaSveglia();
 }
 
+// Esce dall'account e torna alla schermata di accesso.
 async function logout() {
     chiudiMenuUtente();
-    await svuotaCodaScritture();
+    await svuotaCodaScritture();   // prima si inviano al cloud le ultime modifiche
     try {
         await NT.esci();
     } catch (e) {
@@ -1611,6 +1646,7 @@ async function logout() {
 
 
 // ---------- MENU A TENDINA UTENTE ----------
+// Scrive nome e iniziale dell'utente nel menu in alto a destra.
 function aggiornaMenuUtente() {
     let utente = trovaUtente(utenteCorrente);
     if (!utente) {
@@ -1626,6 +1662,7 @@ function aggiornaMenuUtente() {
     getEl("menuUsername").textContent = "@" + utente.username;
 }
 
+// Apre o chiude il menu dell'utente.
 function toggleMenuUtente(e) {
     e.stopPropagation();
     let menu = getEl("menuUtente");
@@ -1637,6 +1674,7 @@ function toggleMenuUtente(e) {
     }
 }
 
+// Chiude il menu dell'utente.
 function chiudiMenuUtente() {
     getEl("menuUtente").style.display = "none";
     getEl("btnUtente").setAttribute("aria-expanded", "false");
@@ -1675,6 +1713,7 @@ function calcolaObiettivoBase(p) {
     return Math.max(minimoKcal, Math.round((bmr * FATTORE_BASE) / 10) * 10);
 }
 
+// Somma le kcal bruciate con gli allenamenti di un giorno.
 function kcalAllenamenti(iso) {
     let totale = 0;
     for (let i = 0; i < allenamenti.length; i++) {
@@ -1685,6 +1724,7 @@ function kcalAllenamenti(iso) {
     return Math.round(totale);
 }
 
+// Ricalcola l'obiettivo di oggi: kcal scelte più allenamenti di oggi.
 function aggiornaObiettivo() {
     if (profilo) {
         OBIETTIVO_BASE = profilo.kcal || calcolaObiettivoBase(profilo);
@@ -1700,6 +1740,7 @@ function aggiornaObiettivo() {
     }
 }
 
+// Legge i dati personali scritti nel form.
 function leggiFormProfilo() {
     return {
         nome: getEl("dpNome").value.trim(),
@@ -1710,6 +1751,7 @@ function leggiFormProfilo() {
     };
 }
 
+// Controlla che i dati personali siano nei limiti consentiti.
 function profiloValido(p) {
     return p.nome.length > 0
         && p.eta >= 14 && p.eta <= 100
@@ -1717,10 +1759,12 @@ function profiloValido(p) {
         && p.altezza >= 120 && p.altezza <= 230;
 }
 
+// Controlla che le kcal scelte siano tra il minimo e il massimo.
 function kcalValide(k) {
     return Number.isInteger(k) && k >= KCAL_MIN && k <= KCAL_MAX;
 }
 
+// Mostra il passo 1 (dati personali) o il passo 2 (obiettivo kcal) della finestra.
 function mostraPassoDati(passo) {
     passoDati = passo;
     let passoKcal = passo === 2;
@@ -1749,6 +1793,7 @@ function mostraPassoDati(passo) {
     }
 }
 
+// Apre la finestra dei dati personali (anche al primo accesso).
 function apriDatiPersonali(primoAccesso) {
     chiudiMenuUtente();
     primoAccessoDati = !!primoAccesso;
@@ -1768,10 +1813,12 @@ function apriDatiPersonali(primoAccesso) {
     getEl("modaleDatiPersonali").style.display = "flex";
 }
 
+// Chiude la finestra dei dati personali.
 function chiudiModaleDatiPersonali() {
     getEl("modaleDatiPersonali").style.display = "none";
 }
 
+// Chiude la finestra senza salvare.
 function annullaDatiPersonali() {
     if (primoAccessoDati && passoDati === 2) {
         mostraPassoDati(1);   // "Indietro" dal passo delle kcal
@@ -1782,6 +1829,7 @@ function annullaDatiPersonali() {
     }
 }
 
+// Controlla e salva i dati personali, poi aggiorna obiettivo e pagine.
 function salvaDatiPersonali(e) {
     e.preventDefault();
     let p = leggiFormProfilo();
@@ -1856,10 +1904,12 @@ function apriObiettivo() {
     getEl("obKcal").focus();
 }
 
+// Chiude la finestra dell'obiettivo.
 function chiudiObiettivo() {
     getEl("modaleObiettivo").style.display = "none";
 }
 
+// Controlla e salva il nuovo obiettivo calorico.
 function salvaObiettivoKcal(e) {
     e.preventDefault();
     let kcal = parseInt(getEl("obKcal").value);
@@ -1879,6 +1929,7 @@ function salvaObiettivoKcal(e) {
 
 
 // ---------- TEMI ----------
+// Crea i pallini colorati dei temi nel menu utente.
 function costruisciSelettoreTemi() {
     let html = "";
     for (let i = 0; i < TEMI.length; i++) {
@@ -1904,6 +1955,7 @@ function aggiornaLogo(idTema) {
     }
 }
 
+// Applica un tema (colori, logo, colore della barra) e, se richiesto, lo ricorda.
 function applicaTema(id, salva) {
     let tema = TEMI[0];
     for (let i = 0; i < TEMI.length; i++) {
@@ -2028,6 +2080,7 @@ function apriProgressi(sezione) {
     window.scrollTo(0, 0);
 }
 
+// Disegna la pagina Peso o Sonno, secondo la sezione scelta.
 function mostraProgressi() {
     let oggi = oggiISO();
     let campi = ["pesoData", "sonnoData"];
@@ -2056,6 +2109,7 @@ function mostraProgressi() {
 }
 
 // ----- PESO -----
+// Restituisce i pesi registrati nell'anno mostrato.
 function pesiDellAnno() {
     let risultato = [];
     for (let i = 0; i < pesi.length; i++) {
@@ -2066,6 +2120,7 @@ function pesiDellAnno() {
     return risultato;
 }
 
+// Passa all'anno precedente o successivo nel grafico del peso.
 function cambiaAnnoPeso(delta) {
     let nuovo = annoPeso + delta;
     if (nuovo > new Date().getFullYear()) {
@@ -2106,6 +2161,7 @@ function sincronizzaPesoProfilo() {
     aggiornaObiettivo();
 }
 
+// Salva il peso scritto nel form.
 function salvaPeso(e) {
     e.preventDefault();
     let data = getEl("pesoData").value;
@@ -2127,6 +2183,7 @@ function salvaPeso(e) {
     mostraToast("Peso salvato ⚖️");
 }
 
+// Elimina il peso di una data.
 function eliminaPeso(data) {
     let rimasti = [];
     for (let i = 0; i < pesi.length; i++) {
@@ -2141,6 +2198,7 @@ function eliminaPeso(data) {
     mostraToast("Misurazione eliminata");
 }
 
+// Mostra sotto il grafico i dettagli del punto toccato.
 function mostraDettaglioPeso(iso) {
     for (let i = 0; i < pesi.length; i++) {
         if (pesi[i].data === iso) {
@@ -2149,6 +2207,7 @@ function mostraDettaglioPeso(iso) {
     }
 }
 
+// Disegna la sezione Peso: statistiche, grafico ed elenco.
 function mostraPeso() {
     let voci = pesiDellAnno();
 
@@ -2327,6 +2386,7 @@ function svgGraficoPeso(anno, voci) {
 }
 
 // ----- SONNO -----
+// Lista delle date degli ultimi 7 giorni, per il grafico del sonno.
 function ultimi7Giorni() {
     let oggi = oggiISO();
     let giorni = [];
@@ -2336,6 +2396,7 @@ function ultimi7Giorni() {
     return giorni;
 }
 
+// Ore di sonno registrate in una data.
 function oreSonno(iso) {
     for (let i = 0; i < sonno.length; i++) {
         if (sonno[i].data === iso) {
@@ -2361,6 +2422,7 @@ function impostaSonno(data, ore) {
     salvaDati("sonno", sonno);
 }
 
+// Salva le ore di sonno scritte nel form.
 function salvaSonno(e) {
     e.preventDefault();
     let data = getEl("sonnoData").value;
@@ -2381,6 +2443,7 @@ function salvaSonno(e) {
     mostraToast("Sonno salvato 😴");
 }
 
+// Elimina le ore di sonno di una data.
 function eliminaSonno(data) {
     let rimasti = [];
     for (let i = 0; i < sonno.length; i++) {
@@ -2406,6 +2469,7 @@ function preparaSonno(iso) {
     getEl("sonnoOre").focus();
 }
 
+// Disegna la sezione Sonno: sveglia, statistiche, grafico ed elenco.
 function mostraSonnoPagina() {
     let giorni = ultimi7Giorni();
 
@@ -2544,6 +2608,7 @@ function svgGraficoSonno(giorni) {
 }
 
 // ----- HOME: riquadri Peso e Sonno -----
+// Aggiorna le mini-card Peso e Sonno nella Home.
 function aggiornaMiniCard() {
     let sottoPeso = "Aggiungi il tuo peso";
     if (pesi.length > 0) {
@@ -2587,6 +2652,7 @@ function aggiornaMiniCard() {
 
 
 // ---------- PUNTI, MISSIONI E STREAK ----------
+// Crea lo stato iniziale di punti, giorni e streak.
 function nuovoGioco() {
     return { punti: 0, streak: 0, record: 0, ultimoAccesso: null, giorni: {}, accessi: [] };
 }
@@ -2596,6 +2662,7 @@ function sogliaLivello(l) {
     return 75 * l * (l - 1);
 }
 
+// Dai punti ricava livello, nome e avanzamento verso il successivo.
 function infoLivello(punti) {
     let l = 1;
     while (punti >= sogliaLivello(l + 1)) {
@@ -2642,6 +2709,7 @@ function ricostruisciGiorniStreak() {
     }
 }
 
+// Restituisce (o crea) i dati di punti e missioni di un giorno.
 function giornoGioco(iso) {
     if (!gioco.giorni[iso]) {
         gioco.giorni[iso] = { fatte: [], punti: 0 };
@@ -2817,6 +2885,7 @@ function streakAttiva() {
     return 0;
 }
 
+// Fa partire l'animazione della fiammella.
 function animaFiammaOra() {
     let fiamma = getEl("fiammaIcona");
     fiamma.classList.remove("anima");
@@ -2824,6 +2893,7 @@ function animaFiammaOra() {
     fiamma.classList.add("anima");
 }
 
+// Aggiorna la scheda con punti, livello, giorni di streak e missioni di oggi.
 function aggiornaSchedaPunti() {
     let oggi = oggiISO();
     let streak = streakAttiva();
@@ -3011,6 +3081,7 @@ function apriStreak() {
     getEl("modaleStreak").style.display = "flex";
 }
 
+// Chiude la finestra della streak.
 function chiudiStreak() {
     getEl("modaleStreak").style.display = "none";
 }
@@ -3065,6 +3136,7 @@ function apriMissioni() {
     getEl("modaleMissioni").style.display = "flex";
 }
 
+// Chiude la finestra delle missioni.
 function chiudiMissioni() {
     getEl("modaleMissioni").style.display = "none";
 }
@@ -3090,6 +3162,7 @@ function nuovaSveglia() {
     return { attiva: false, letto: "23:00", ora: "07:00", sessione: null };
 }
 
+// Data -> "HH:MM".
 function hhmm(d) {
     return dueCifre(d.getHours()) + ":" + dueCifre(d.getMinutes());
 }
@@ -3106,6 +3179,7 @@ function minutiInOra(minuti) {
     return dueCifre(Math.floor(m / 60)) + ":" + dueCifre(m % 60);
 }
 
+// Minuti -> "7h 30m".
 function fmtMinuti(minuti) {
     return fmtOre(minuti / 60);
 }
@@ -3130,6 +3204,7 @@ function prossimaSveglia(ora, riferimento) {
     return d.getTime();
 }
 
+// Disegna la scheda Sveglia: stato, orari e riepilogo delle ore di sonno previste.
 function mostraSveglia() {
     getEl("svAttiva").checked = sveglia.attiva;
     getEl("svLetto").value = sveglia.letto;
@@ -3158,6 +3233,7 @@ function mostraSveglia() {
     mostraSessioneSveglia();
 }
 
+// Mostra il pulsante "Vado a dormire" oppure la sessione di sonno in corso.
 function mostraSessioneSveglia() {
     let s = sveglia.sessione;
 
@@ -3193,6 +3269,22 @@ function mostraSessioneSveglia() {
         <button type="button" class="btn-secondario" onclick="annullaSessione()">Annulla</button>`;
 }
 
+// NUOVO: apre l'app Orologio di Android con la sveglia già impostata all'ora scelta.
+// Quella di sistema suona anche con lo schermo bloccato e l'app chiusa; questa dell'app no.
+function impostaSvegliaTelefono() {
+    if (!/Android/i.test(navigator.userAgent)) {
+        mostraToast("Disponibile solo su Android: sull'iPhone usa l'app Orologio", true);
+        return;
+    }
+    const minuti = oraInMinuti(sveglia.ora);   // es. "07:30" -> 450
+    // "Intent" = richiesta ad Android di aprire l'Orologio con ora, minuti e nome della sveglia
+    window.location.href = "intent:#Intent;action=android.intent.action.SET_ALARM;" +
+        "i.android.intent.extra.alarm.HOUR=" + Math.floor(minuti / 60) + ";" +
+        "i.android.intent.extra.alarm.MINUTES=" + (minuti % 60) + ";" +
+        "S.android.intent.extra.alarm.MESSAGE=NutriTrack;end";
+}
+
+// Salva le impostazioni della sveglia e, se serve, sposta l'orario della sessione in corso.
 function salvaSveglia() {
     sveglia.letto = getEl("svLetto").value || sveglia.letto;
     sveglia.ora = getEl("svOra").value || sveglia.ora;
@@ -3214,6 +3306,7 @@ function salvaSveglia() {
     aggiornaMiniCard();
 }
 
+// Inizia la sessione di sonno: salva l'ora, tiene lo schermo acceso e programma la sveglia.
 function vadoADormire() {
     preparaAudio();
     richiediPermessoNotifiche();
@@ -3262,6 +3355,7 @@ function terminaSessione() {
     aggiornaPaginaCorrente();
 }
 
+// Annulla la sessione di sonno senza salvare le ore.
 function annullaSessione() {
     sveglia.sessione = null;
     salvaDati("sveglia", sveglia);
@@ -3297,11 +3391,13 @@ function controllaSveglia() {
     }
 }
 
+// Fa partire il controllo che ogni 5 secondi verifica se la sveglia deve suonare.
 function avviaTimerSveglia() {
     clearInterval(timerSveglia);
     timerSveglia = setInterval(controllaSveglia, 5000);
 }
 
+// Mostra la schermata della sveglia che suona e fa partire suono, vibrazione e notifica.
 function apriOverlaySveglia() {
     let s = sveglia.sessione;
     let fine = Math.min(Date.now(), s.sveglia + 30 * 60000);
@@ -3319,17 +3415,20 @@ function apriOverlaySveglia() {
     notifica("⏰ Sveglia", "Sono le " + hhmm(new Date()) + ". Apri NutriTrack per spegnerla.");
 }
 
+// Chiude la schermata della sveglia e ferma il suono.
 function chiudiOverlaySveglia() {
     overlayAperto = false;
     fermaSuonoSveglia();
     getEl("overlaySveglia").style.display = "none";
 }
 
+// Spegne la sveglia e salva le ore dormite.
 function spegniSveglia() {
     chiudiOverlaySveglia();
     terminaSessione();
 }
 
+// Spegne il suono e la fa suonare di nuovo tra 5 minuti.
 function posticipaSveglia() {
     chiudiOverlaySveglia();
     if (sveglia.sessione) {
@@ -3341,6 +3440,7 @@ function posticipaSveglia() {
 }
 
 // ----- suono della sveglia (generato dal browser, nessun file audio) -----
+// Prepara l'audio del browser (serve un tocco dell'utente prima che possa suonare).
 function preparaAudio() {
     try {
         let TipoAudio = window.AudioContext || window.webkitAudioContext;
@@ -3395,12 +3495,14 @@ function suonaCiclo() {
     }
 }
 
+// Ripete il ciclo di suono finché la sveglia non viene spenta.
 function avviaSuonoSveglia() {
     fermaSuonoSveglia();
     suonaCiclo();
     timerSuono = setInterval(suonaCiclo, 1600);
 }
 
+// Ferma suono e vibrazione.
 function fermaSuonoSveglia() {
     if (timerSuono) {
         clearInterval(timerSuono);
@@ -3416,6 +3518,7 @@ function fermaSuonoSveglia() {
 }
 
 // ----- notifiche -----
+// Chiede all'utente il permesso di mostrare notifiche.
 function richiediPermessoNotifiche() {
     try {
         if ("Notification" in window && Notification.permission === "default") {
@@ -3426,6 +3529,7 @@ function richiediPermessoNotifiche() {
     }
 }
 
+// Mostra una notifica di sistema, se il permesso è stato dato.
 function notifica(titolo, corpo) {
     try {
         if ("Notification" in window && Notification.permission === "granted") {
@@ -3438,6 +3542,7 @@ function notifica(titolo, corpo) {
 }
 
 // ----- schermo acceso durante il sonno, così la sveglia può suonare -----
+// Chiede al telefono di non spegnere lo schermo durante il sonno.
 async function richiediWakeLock() {
     try {
         if ("wakeLock" in navigator && !wakeLock) {
@@ -3451,6 +3556,7 @@ async function richiediWakeLock() {
     }
 }
 
+// Rilascia il blocco dello spegnimento dello schermo.
 function rilasciaWakeLock() {
     try {
         if (wakeLock) {
@@ -3462,6 +3568,7 @@ function rilasciaWakeLock() {
     wakeLock = null;
 }
 
+// Se c'è una sessione di sonno in corso, rimette il blocco dello schermo.
 function ripristinaWakeLock() {
     if (sveglia.sessione) {
         richiediWakeLock();
@@ -3475,7 +3582,7 @@ document.addEventListener("visibilitychange", function () {
     }
     controllaSveglia();
     ripristinaWakeLock();
-    aggiornaDaCloud();
+    aggiornaDaCloud();   // se un altro dispositivo ha cambiato i dati, li ricarica
 });
 
 // quando l'app va in secondo piano o viene chiusa, invia subito le modifiche in coda
